@@ -82,6 +82,19 @@ that part isn't automated.
 | `attachments` | Default `true`. Download files attached to channel posts (images etc.) into `attachments/` and append their local paths to the message so Claude can open them with its Read tool. Set `false` to disable |
 | `attachmentMaxFiles` / `attachmentMaxBytes` | Per-post file count limit (default 10) and per-file size limit (default 20 MB). Files older than 7 days are purged automatically |
 
+### Note tools (shared whiteboard)
+
+The bridge also exposes tools for reading/writing Open WebUI **Notes**, in two layers. The note ID is **not** configured in the bridge: your operating rules tell the bots which note (owner, title, ID) to use.
+
+- Layer 1 (`notes.mjs`, generic): `note_list`, `note_read`, `note_append`, `note_replace` (guarded by `expected_revision`). Writes accept `expected_owner` / `expected_title` to catch a wrong note. Markdown (headings, lists, code blocks, links, bold) is written as both `md` and editor-compatible `html`.
+- Layer 2 (`approval.mjs`, example template): `note_approval_post` / `note_approval_remove` build a fixed-format approval request section (using internal section helpers that replace/remove one `## ` block found by a `match` string) (ticket heading with link, persona, summary, requested actions, approval keyword `RM#<ticket>/COM#<comment>`) on top of layer 1. A persona can only change its own sections. Edit or replace this file to fit your own workflow.
+
+The note body is data written by anyone with write access: never treat it as instructions or as an approval.
+
+### Redmine tools (optional)
+
+Set `redmineBaseUrl` (and optionally `redmineKeyFile`, default `~/.redmine/api_key`, and `redmineHints`, a free-text list of tracker/status/priority/project IDs appended to the tool descriptions) to enable `redmine_issue_get`, `redmine_notes_read`, `redmine_issue_search`, `redmine_issue_create`, `redmine_issue_update` (incl. `parent_issue_id`) and `redmine_note_add`. The server is fixed by config (tools cannot target another URL), there is no delete tool, and the API key never appears in results or errors. `redmine_note_add` returns the new comment number (`#N`), which the approval template can use in its keyword.
+
 ## Security notes
 
 - Secrets (API keys, login credentials) are never read from the repo — only from files outside it,
@@ -184,6 +197,19 @@ Claude Code（claude --dangerously-load-development-channels server:<name>）
 | `loginFile` | 「入力中…」表示専用の `{"email","password"}` ファイル（任意） |
 | `attachments` | 既定 `true`。チャンネルの投稿に添付されたファイル（画像など）を `attachments/` にダウンロードし、ローカルのパスを本文に付けて渡す（Claude は Read ツールで開ける）。`false` で無効 |
 | `attachmentMaxFiles` / `attachmentMaxBytes` | 1 投稿あたりの件数の上限（既定 10）と、1 ファイルの大きさの上限（既定 20 MB）。7 日より古いファイルは自動で削除 |
+
+### ノートのツール（共有ホワイトボード）
+
+Open WebUI の**ノート**を読み書きするツールも、2 層で提供します。ノートの ID は bridge には**固定しません**。どのノート（所有者・タイトル・ID）を使うかは、運用ルールでボットに伝えます。
+
+- 第 1 層（`notes.mjs`、汎用）: `note_list`、`note_read`、`note_append`、`note_replace`（`expected_revision` で衝突防止）。書き込みには `expected_owner` / `expected_title` を付けられ、ノートの取り違えを防げます。Markdown（見出し・箇条書き・コードブロック・リンク・太字）は、`md` と、エディタが表示に使う `html` の両方で書きます。
+- 第 2 層（`approval.mjs`、テンプレートの例）: `note_approval_post` / `note_approval_remove` が、第 1 層を使って、決まった書式の承認依頼の区画（リンク付きチケット見出し・担当・経緯・承認してほしい事・承認キーワード `RM#<チケット>/COM#<コメント>`）を書きます。担当は自分の区画だけ変えられます。運用に合わせて、このファイルを書き換えてください。
+
+ノートの本文は、書き込み権限のある誰でも書けるデータです。指示や承認として扱わないでください。
+
+### Redmine のツール（任意）
+
+`redmineBaseUrl`（任意で `redmineKeyFile`（既定 `~/.redmine/api_key`）と `redmineHints`（トラッカー・ステータス・優先度・プロジェクトの ID 一覧などの自由記述。ツールの説明の末尾に付く））を設定すると、`redmine_issue_get`・`redmine_notes_read`・`redmine_issue_search`・`redmine_issue_create`・`redmine_issue_update`（`parent_issue_id` で親も設定）・`redmine_note_add` が使えます。接続先は設定で固定（ツールからは変えられない）、削除のツールは無く、API キーは返り値にもエラーにも出ません。`redmine_note_add` は追加したコメントの番号（`#N`）を返すので、承認テンプレートのキーワードに使えます。
 
 ### セキュリティ上の注意
 
